@@ -1,30 +1,74 @@
-# D3-Track / DFTrack
+<h1 align="center">D<sup>3</sup>-Track</h1>
 
-This repository provides the PyTorch implementation of **Denoising-Driven RGB-T Tracking via Distillation and Dynamic Fusion**. The paper names the method **D3-Track**, while the code, configuration files, and scripts mainly use the name **DFTrack**.
+<h3 align="center">Denoising-Driven RGB-T Tracking via Distillation and Dynamic Fusion</h3>
 
-The paper PDF is included at:
+<p align="center">
+  Fangmei Chen, Weixin Kong, Lifeng Wang, Fasheng Wang, Fuming Sun, Haojie Li
+</p>
 
-```text
-Denoising_Driven_RGB_T_Tracking_via_Distillation_and_Dynamic_Fusion__1_ (4).pdf
-```
+<p align="center">
+  <strong>IEEE Transactions on Multimedia (TMM), 2026 — Accepted</strong><br>
+  <a href="https://doi.org/10.1109/TMM.2026.3753798">Paper / DOI</a>
+</p>
 
-## Method Overview
+## Overview
 
-D3-Track targets RGB-T single object tracking. Its main idea is to reduce unreliable information in multimodal tracking from a denoising perspective:
+This repository provides the PyTorch implementation of D³-Track, a denoising-driven RGB-T single-object tracking framework that addresses three sources of task-induced noise: fusion noise, modality-quality noise, and temporal bias.
 
-- **HCKD**: Hierarchical Cross-modal Knowledge-Alignment Distillation. During training, RGB/TIR teacher branches provide cross-modal feature alignment and distillation. During inference, only the student branches are kept, reducing noise propagation from dense cross-modal interactions.
-- **TAGR / IRIS**: Token-wise Adaptive Gating & Recalibration. The implementation is in `lib/models/layers/IRIS.py`. It predicts token-wise RGB/TIR fusion weights for search tokens, then applies channel and spatial recalibration.
-- **EDTU**: Event-Driven Template Update. The implementation is in `lib/test/tracker/dftrack.py`. It maintains a four-slot template pool, namely LT, ST, Best, and Diverse, to mitigate template staleness and incorrect updates.
+Rather than relying on dense cross-modal backbone interactions at inference, D³-Track transfers cross-modal discriminative knowledge during training, adaptively fuses search features according to token-level modality reliability, and dynamically maintains complementary templates over time.
 
-The main results reported in the paper include: D3-Track-B256 achieves `78.9/76.2/61.8` on LasHeR, D3-Track-B384 achieves `80.2/77.2/62.9` on LasHeR, D3-Track-B256 achieves `93.6/69.7` on RGBT234, and D3-Track-B256 achieves `91.9/78.3` on VTUAV-ST. Please refer to the paper and the corresponding benchmark protocols for the exact metric definitions.
+**Implementation note:** D³-Track is the name used in the paper. The existing code, configurations, and scripts retain the identifier `dftrack` (DFTrack), and the TAGR implementation uses the filename `IRIS.py`.
 
 ## Framework
 
 <p align="center">
-  <img src="docs/dftrack_framework.png" alt="D3-Track / DFTrack framework" width="100%">
+  <img src="./docs/dftrack_framework.png" alt="Overall framework of D3-Track" width="100%">
 </p>
+<p align="center"><em>Overall architecture of D³-Track (Fig. 3).</em></p>
 
-The framework contains a training-time teacher-student distillation path and an inference-time tracking path. HCKD uses RGB/TIR teachers to supervise the student branches during training. At inference, the student RGB/TIR branches produce features, TAGR/IRIS performs adaptive token-wise fusion, the box head predicts the target state, and EDTU updates the template pool when reliable events are detected.
+The framework consists of a training-time dual-teacher supervision pathway and a teacher-free inference pathway.
+
+## Method
+
+- **Hierarchical Cross-modal Knowledge-Alignment Distillation (HCKD):** Transfers complementary discriminative knowledge through bidirectional RGB–TIR teacher–student supervision, with shallow statistical alignment and deep semantic distillation. The teacher branches are removed at inference, introducing no additional inference-time parameters or computation.
+- **Token-wise Adaptive Gating & Recalibration (TAGR):** Estimates complementary RGB/TIR weights for individual search tokens, followed by channel and spatial recalibration, to suppress unreliable modality cues. Implementation: [`lib/models/layers/IRIS.py`](lib/models/layers/IRIS.py).
+- **Event-Driven Template Update (EDTU):** Maintains a four-slot template pool (Long-term, Short-term, Best, and Diversity), using quality, stability, and novelty cues to guide template updates. Implementation: [`lib/test/tracker/dftrack.py`](lib/test/tracker/dftrack.py).
+
+## Benchmark Results
+
+Results reported in the accepted paper (%). Bold indicates the higher score between our two variants for each metric.
+
+| Model | LasHeR PR | LasHeR NPR | LasHeR SR | RGBT234 MPR | RGBT234 MSR | VTUAV-ST MPR | VTUAV-ST MSR |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| D³-Track-B256 | 78.9 | 76.2 | 61.8 | **93.6** | **69.7** | **91.9** | **78.3** |
+| D³-Track-B384 | **80.2** | **77.2** | **62.9** | 93.2 | 68.0 | 87.8 | 75.7 |
+
+On LasHeR, D³-Track-B384 improves PR, NPR, and SR over the best competing results in the paper by 2.5, 3.3, and 1.3 percentage points, respectively. On VTUAV-ST, D³-Track-B256 improves MPR and MSR by 5.9 and 4.2 percentage points, respectively.
+
+### Inference Efficiency
+
+| Method | LasHeR PR | NPR | SR | Params | MACs | FPS |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 71.9 | 70.0 | 57.0 | 183.1M | 57.8G | 151.30 |
+| D³-Track-B256 | **78.9** | **76.2** | **61.8** | 185.4M | 91.1G | 116.51 |
+
+Inference efficiency is reported on an NVIDIA RTX 4090D GPU. Training-only teacher branches are excluded.
+
+### Cross-task Transferability
+
+The paper additionally evaluates the same core framework on RGB-D and RGB-event tracking under the respective benchmark training and evaluation protocols.
+
+| Benchmark | Metrics | D³-Track-B256 (%) |
+| :--- | :--- | :--- |
+| DepthTrack (RGB-D) | F-score / Recall / Precision | 63.0 / 62.7 / 63.4 |
+| VisEvent (RGB-E) | PR / NPR / SR | 78.2 / 74.1 / 61.8 |
+
+## Qualitative Results
+
+<p align="center">
+  <img src="./docs/dftrack_qualitative.png" alt="Qualitative tracking comparison on challenging RGB-T sequences" width="100%">
+</p>
+<p align="center"><em>Qualitative comparison on challenging RGB-T sequences (Fig. 11). Green: ground truth; red: D³-Track; blue: STTrack; orange: CKD; purple: BAT; magenta: TBSI.</em></p>
 
 ## Project Structure
 
@@ -305,11 +349,20 @@ Reduce `TRAIN.BATCH_SIZE` in the YAML file or reduce `--threads` during parallel
 
 ## Citation
 
-If you use this project, please cite the original paper:
+If you find D³-Track useful in your research, please cite our paper:
 
-```text
-Denoising-Driven RGB-T Tracking via Distillation and Dynamic Fusion
-Fangmei Chen, Weixin Kong, Lifeng Wang, Fasheng Wang, Fuming Sun, Haojie Li
+```bibtex
+@article{chen2026d3track,
+  title   = {Denoising-Driven RGB-T Tracking via Distillation and Dynamic Fusion},
+  author  = {Chen, Fangmei and Kong, Weixin and Wang, Lifeng and Wang, Fasheng and Sun, Fuming and Li, Haojie},
+  journal = {IEEE Transactions on Multimedia},
+  year    = {2026},
+  doi     = {10.1109/TMM.2026.3753798}
+}
 ```
 
-Please use the official BibTeX from the final published version when it is available.
+The paper has been accepted by IEEE Transactions on Multimedia. Volume, issue, and page information should be updated when the final bibliographic record becomes available.
+
+## Acknowledgments
+
+We thank the authors of OSTrack and DropMAE for their foundational tracking framework and pretrained representations, respectively, and the RGB-T benchmark authors for making their datasets available.
